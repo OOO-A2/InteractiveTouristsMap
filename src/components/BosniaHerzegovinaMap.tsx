@@ -14,6 +14,73 @@ const BOSNIA_BOUNDS: [[number, number], [number, number]] = [
 
 const DEFAULT_CENTER: [number, number] = [43.9159, 17.6791]; // Approximate center of Bosnia
 
+// Major cities of Bosnia and Herzegovina
+const MAJOR_CITIES: CustomMarker[] = [
+  {
+    id: 'city-sarajevo',
+    position: [43.8563, 18.4131],
+    title: 'Sarajevo',
+    description: 'Capital city of Bosnia and Herzegovina',
+    icon: 'pin',
+    zoomLevel: 8,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-banja-luka',
+    position: [44.7722, 17.1911],
+    title: 'Banja Luka',
+    description: 'Second largest city and de facto capital of Republika Srpska',
+    icon: 'pin',
+    zoomLevel: 8,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-tuzla',
+    position: [44.5384, 18.6671],
+    title: 'Tuzla',
+    description: 'Third largest city known for its salt lakes',
+    icon: 'pin',
+    zoomLevel: 9,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-zenica',
+    position: [44.2034, 17.9077],
+    title: 'Zenica',
+    description: 'Fourth largest city and industrial center',
+    icon: 'pin',
+    zoomLevel: 9,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-mostar',
+    position: [43.3438, 17.8078],
+    title: 'Mostar',
+    description: 'Famous for its historic Old Bridge (Stari Most)',
+    icon: 'pin',
+    zoomLevel: 9,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-bihac',
+    position: [44.8167, 15.8667],
+    title: 'Bihać',
+    description: 'City on the banks of Una River',
+    icon: 'pin',
+    zoomLevel: 10,
+    createdAt: new Date()
+  },
+  {
+    id: 'city-brcko',
+    position: [44.8728, 18.8083],
+    title: 'Brčko',
+    description: 'Port city on Sava River',
+    icon: 'pin',
+    zoomLevel: 10,
+    createdAt: new Date()
+  }
+];
+
 // Custom hook for map click events
 const MapClickHandler: React.FC<{
   onMapClick: (position: [number, number]) => void;
@@ -27,13 +94,16 @@ const MapClickHandler: React.FC<{
 };
 
 const BosniaHerzegovinaMap: React.FC = () => {
-  const [markers, setMarkers] = useState<CustomMarker[]>([]);
+  const [markers, setMarkers] = useState<CustomMarker[]>(MAJOR_CITIES);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedPosition, setSelectedPosition] = useState<[number, number] | null>(null);
   const [currentZoom, setCurrentZoom] = useState(8);
+  const [showAllMarkers, setShowAllMarkers] = useState(false);
+  const [temporaryMarker, setTemporaryMarker] = useState<[number, number] | null>(null);
 
   const handleMapClick = (position: [number, number]) => {
     setSelectedPosition(position);
+    setTemporaryMarker(position);
     setIsFormOpen(true);
   };
 
@@ -46,17 +116,35 @@ const BosniaHerzegovinaMap: React.FC = () => {
     setMarkers(prev => [...prev, newMarker]);
     setIsFormOpen(false);
     setSelectedPosition(null);
+    setTemporaryMarker(null);
   };
 
   const handleCloseForm = () => {
     setIsFormOpen(false);
     setSelectedPosition(null);
+    setTemporaryMarker(null);
   };
 
-  // Filter markers based on current zoom level
+  // Filter markers based on current zoom level or show all if toggle is enabled
   const visibleMarkers = useMemo(() => {
+    if (showAllMarkers) {
+      return markers;
+    }
     return markers.filter(marker => currentZoom >= marker.zoomLevel);
-  }, [markers, currentZoom]);
+  }, [markers, currentZoom, showAllMarkers]);
+
+  // Description template based on icon type
+  const getDescriptionTemplate = (iconType: IconType): string => {
+    const templates = {
+      pin: 'Important location worth visiting',
+      flag: 'Significant landmark or point of interest',
+      star: 'Highly recommended spot with great reviews',
+      heart: 'Favorite place with personal significance',
+      warning: 'Area requiring caution or special attention',
+      info: 'Informational point with historical or cultural context'
+    };
+    return templates[iconType];
+  };
 
   return (
     <div className="w-full h-screen flex flex-col">
@@ -72,13 +160,22 @@ const BosniaHerzegovinaMap: React.FC = () => {
           <div className="mt-2 flex items-center gap-4 text-sm text-gray-700">
             <span>Current Zoom: {currentZoom}</span>
             <span>Visible Markers: {visibleMarkers.length} / {markers.length}</span>
+            <button
+              onClick={() => setShowAllMarkers(!showAllMarkers)}
+              className={`px-4 py-2 rounded-md font-medium transition-colors ${showAllMarkers
+                  ? 'bg-blue-600 text-white hover:bg-blue-700'
+                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                }`}
+            >
+              {showAllMarkers ? 'Show Filtered Markers' : 'Show All Markers'}
+            </button>
           </div>
         </div>
       </div>
 
       {/* Map Container */}
       <div className="flex-2 relative">
-        {<MapContainer
+        <MapContainer
           center={DEFAULT_CENTER}
           zoom={8}
           minZoom={9}
@@ -97,10 +194,32 @@ const BosniaHerzegovinaMap: React.FC = () => {
           {/* Update zoom level */}
           <ZoomHandler onZoomChange={setCurrentZoom} />
 
-          {/* Render visible markers */}
-          {visibleMarkers.map((marker) => (
-            <Marker key={marker.id} position={marker.position} icon={createCustomIcon(marker.icon as IconType)}>
+          {/* Temporary marker for form preview */}
+          {temporaryMarker && (
+            <Marker
+              position={temporaryMarker}
+              icon={createCustomIcon('pin')}
+            >
               <Popup>
+                <div className="p-2 text-center">
+                  <p className="text-sm text-gray-600">New marker preview</p>
+                </div>
+              </Popup>
+            </Marker>
+          )}
+
+          {/* Render visible markers with hover-based tooltips */}
+          {visibleMarkers.map((marker) => (
+            <Marker
+              key={marker.id}
+              position={marker.position}
+              icon={createCustomIcon(marker.icon as IconType)}
+              riseOnHover
+              eventHandlers={{
+                mouseover: (event) => event.target.openPopup(),
+              }}
+            >
+              <Popup className="custom-popup">
                 <div className="p-2 min-w-[200px]">
                   <div className="flex items-center gap-2 mb-2">
                     <CustomIcon type={marker.icon as IconType} size={20} />
@@ -117,7 +236,7 @@ const BosniaHerzegovinaMap: React.FC = () => {
               </Popup>
             </Marker>
           ))}
-        </MapContainer>}
+        </MapContainer>
 
         {/* Marker Form */}
         {selectedPosition && (
@@ -126,6 +245,7 @@ const BosniaHerzegovinaMap: React.FC = () => {
             isOpen={isFormOpen}
             onClose={handleCloseForm}
             onSave={handleSaveMarker}
+            descriptionTemplate={getDescriptionTemplate}
           />
         )}
 
@@ -139,6 +259,15 @@ const BosniaHerzegovinaMap: React.FC = () => {
                 <span className="text-gray-700">{config.label}</span>
               </div>
             ))}
+          </div>
+          <div className="mt-3 pt-3 border-t border-gray-200">
+            <div className="text-xs text-gray-600">
+              <p>• Hover over markers to see details</p>
+              <p>• Click map to add new markers</p>
+              <p className={`font-medium ${showAllMarkers ? 'text-green-600' : 'text-gray-600'}`}>
+                • {showAllMarkers ? 'Showing all markers' : 'Showing filtered markers'}
+              </p>
+            </div>
           </div>
         </div>
       </div>
